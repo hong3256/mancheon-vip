@@ -796,7 +796,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var saveCls = 'srowBtn save' + (dirty ? ' ready' : savedSt ? ' done' : '');
     var saveLabel = dirty ? '💾 저장' : (savedSt ? '저장됨' : '저장');
     var saveDisabled = closed || (!st);
-    var showP4 = !closed && (dirty || !!draftSt);
+    var showP4 = !closed;
     var reactMsg = st === 'attend'
       ? '<div class="srowMsg attend">😊 탁월한 선택입니다.</div>'
       : st === 'absent'
