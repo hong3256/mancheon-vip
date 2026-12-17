@@ -26,7 +26,7 @@
  *  POST {action:'adminDeleteStaff', pin, staffId}
  */
 
-var VERSION = '1.0.0';
+var VERSION = '1.1.0';
 
 /* 스프레드시트 ID (만천초_모임_참석여부_DB). 비워 두면 이 스크립트가 붙어 있는 시트를 씁니다. */
 var SPREADSHEET_ID = '1UT6eOzKjvMvKxo3sRcPi6_t0zy0wdqTSoCeTgKrPWk4';
@@ -242,6 +242,7 @@ function staffAll_() {
       staffId: String(s.staffId || '').trim(),
       name: String(s.name || '').trim(),
       role: String(s.role || '').trim(),
+      phoneLast4: String(s.phoneLast4 || '').replace(/\D/g, '').slice(-4),
       active: truthy_(s.active),
       _row: s._row
     };
@@ -432,6 +433,15 @@ function submit_(body) {
   }
   if (!person) return fail_('STAFF_NOT_FOUND', '명단에서 찾을 수 없는 번호입니다. 새로고침 후 다시 시도해 주세요.');
   if (!person.active) return fail_('STAFF_INACTIVE', '현재 명단에서 비활성으로 표시된 직원입니다. 관리자에게 문의해 주세요.');
+  if (person.phoneLast4) {
+    var phoneLast4 = String(body.phoneLast4 || '').replace(/\D/g, '').slice(-4);
+    if (phoneLast4.length !== 4) {
+      return fail_('PHONE_REQUIRED', '본인 확인을 위해 휴대폰 뒷 4자리를 입력해 주세요.');
+    }
+    if (phoneLast4 !== person.phoneLast4) {
+      return fail_('PHONE_MISMATCH', '휴대폰 뒷 4자리가 맞지 않습니다. 다시 확인해 주세요.');
+    }
+  }
 
   return withLock_(function () {
     var now = stamp_();

@@ -126,9 +126,15 @@
   .srowBtn.save{background:#f1f5f9; border-color:#cbd5e1; color:#475569}
   .srowBtn.save.ready{background:var(--blue2); border-color:var(--blue2); color:#fff}
   .srowBtn.save.done{background:#ecfdf5; border-color:#a7f3d0; color:var(--green)}
-  @media (max-width:420px){
+  .p4input{
+    font:inherit; font-size:13px; font-weight:700; width:76px !important; min-height:36px !important;
+    padding:5px 7px !important; text-align:center; border:1px solid var(--line); border-radius:9px;
+    background:#fff; color:var(--ink); letter-spacing:.08em;
+  }
+  .p4input:focus{outline:2px solid #bfdbfe; border-color:var(--blue2)}
+  @media (max-width:480px){
     .srow{flex-wrap:wrap}
-    .srowR{width:100%; justify-content:flex-end}
+    .srowR{width:100%; justify-content:flex-end; flex-wrap:wrap}
   }
   /* ── 명단 ── */
   .tabs{display:flex; gap:6px; margin:10px 0}
@@ -747,6 +753,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return '<div class="' + cls + '" data-card="' + esc(s.staffId) + '">' + lines +
       '<input class="memo" type="text" maxlength="120" data-memo="' + esc(s.staffId) + '" placeholder="한 줄 메모 (선택) 예: 2차만 참석"' +
       (memo ? ' value="' + esc(memo) + '"' : '') + (closed ? ' disabled' : '') + '>' +
+      '<div style="display:flex;align-items:center;gap:8px;margin-top:9px">' +
+      '<input class="p4input" type="tel" inputmode="numeric" maxlength="4" data-p4="' + esc(s.staffId) + '" placeholder="뒷4자리" style="width:92px !important;min-height:42px !important"' + (closed ? ' disabled' : '') + '>' +
+      '<span style="font-size:12px;color:var(--muted)">본인 휴대폰 뒷 4자리 입력 후 클릭</span>' +
+      '</div>' +
       '<div class="acts">' +
       '<button class="btn yes" type="button" data-s="' + esc(s.staffId) + '" data-v="attend"' + (closed ? ' disabled' : '') + '>⭕ 참석</button>' +
       '<button class="btn no" type="button" data-s="' + esc(s.staffId) + '" data-v="absent"' + (closed ? ' disabled' : '') + '>❌ 불참</button>' +
@@ -781,6 +791,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var saveCls = 'srowBtn save' + (dirty ? ' ready' : savedSt ? ' done' : '');
     var saveLabel = dirty ? '💾 저장' : (savedSt ? '저장됨' : '저장');
     var saveDisabled = closed || (!st);
+    var showP4 = !closed && (dirty || !!draftSt);
     return '<div class="' + rowCls + '" data-card="' + esc(s.staffId) + '">' +
       '<div class="srowL"><div class="srowTop"><span class="nm">' + esc(s.name) + '</span>' +
       (s.role ? '<span class="rl">' + esc(shortRole(s.role)) + '</span>' : '') +
@@ -790,6 +801,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       '<div class="srowR">' +
       '<button class="' + aCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="attend"' + (closed ? ' disabled' : '') + '>⭕ 참석</button>' +
       '<button class="' + bCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="absent"' + (closed ? ' disabled' : '') + '>❌ 불참</button>' +
+      (showP4 ? '<input class="p4input" type="tel" inputmode="numeric" maxlength="4" data-p4="' + esc(s.staffId) + '" placeholder="뒷4자리" aria-label="휴대폰 뒷 4자리">' : '') +
       '<button class="' + saveCls + '" type="button" data-save="' + esc(s.staffId) + '"' + (saveDisabled ? ' disabled' : '') + '>' + saveLabel + '</button>' +
       '</div></div>';
   }
@@ -874,12 +886,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!card) card = document.querySelector('[data-card="' + staffId + '"]');
     var memoEl = card ? card.querySelector('input.memo') : null;
     var memo = memoEl ? memoEl.value : '';
+    var p4El = card ? card.querySelector('input.p4input') : null;
+    var phoneLast4 = p4El ? p4El.value.replace(/\D/g, '').slice(-4) : '';
+    if (phoneLast4.length !== 4) {
+      toast('본인 휴대폰 뒷 4자리를 입력해 주세요.', 'err', 3000);
+      if (p4El) p4El.focus();
+      return;
+    }
     if (card) {
-      var btns = card.querySelectorAll('button[data-s]');
+      var btns = card.querySelectorAll('button[data-s], button[data-save]');
       for (var i = 0; i < btns.length; i++) btns[i].disabled = true;
     }
     var label = status === 'attend' ? '참석' : '불참';
-    apiPost({ action: 'submit', eventId: ev.eventId, staffId: staffId, status: status, memo: memo })
+    apiPost({ action: 'submit', eventId: ev.eventId, staffId: staffId, status: status, memo: memo, phoneLast4: phoneLast4 })
       .then(function (d) {
         if (!d || !d.ok) throw apiFail(d);
         state.counts = d.counts || state.counts;
@@ -908,7 +927,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       .catch(function (err) {
         toast(err && err.message ? err.message : '저장하지 못했습니다.', 'err', 3600);
         if (card) {
-          var btns2 = card.querySelectorAll('button[data-s]');
+          var btns2 = card.querySelectorAll('button[data-s], button[data-save]');
           for (var j = 0; j < btns2.length; j++) btns2[j].disabled = false;
         }
       });
@@ -1363,6 +1382,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         var pid = pick.getAttribute('data-pick');
         state.draft[pid] = pick.getAttribute('data-v');
         renderResults();
+        var inp = $('results').querySelector('input.p4input[data-p4="' + pid + '"]');
+        if (inp) inp.focus();
         return;
       }
       var sv = e.target.closest('button[data-save]');
@@ -1375,6 +1396,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var b = e.target.closest('button[data-s]');
       if (!b) return;
       submitVote(b.getAttribute('data-s'), b.getAttribute('data-v'), b);
+    });
+    $('results').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      var inp = e.target.closest('input.p4input');
+      if (!inp) return;
+      var sid = inp.getAttribute('data-p4');
+      var st = state.draft[sid] || (state.respmap[sid] && state.respmap[sid].status);
+      if (st) submitVote(sid, st, inp);
     });
     $('myCardWrap').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-s]');
