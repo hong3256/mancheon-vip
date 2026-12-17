@@ -131,9 +131,9 @@
   .srowBtn.save.ready{background:var(--blue2); border-color:var(--blue2); color:#fff}
   .srowBtn.save.done{background:#ecfdf5; border-color:#a7f3d0; color:var(--green)}
   .p4input{
-    font:inherit; font-size:13px; font-weight:700; width:76px !important; min-height:36px !important;
+    font:inherit; font-size:12.5px; font-weight:700; width:114px !important; min-height:36px !important;
     padding:5px 7px !important; text-align:center; border:1px solid var(--line); border-radius:9px;
-    background:#fff; color:var(--ink); letter-spacing:.08em;
+    background:#fff; color:var(--ink); letter-spacing:.04em;
   }
   .p4input:focus{outline:2px solid #bfdbfe; border-color:var(--blue2)}
   @media (max-width:480px){
@@ -812,7 +812,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       '<div class="srowR">' +
       '<button class="' + aCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="attend"' + (closed ? ' disabled' : '') + '>⭕ 참석</button>' +
       '<button class="' + bCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="absent"' + (closed ? ' disabled' : '') + '>❌ 불참</button>' +
-      (showP4 ? '<input class="p4input" type="tel" inputmode="numeric" maxlength="4" data-p4="' + esc(s.staffId) + '" placeholder="뒷4자리" aria-label="휴대폰 뒷 4자리">' : '') +
+      (showP4 ? '<input class="p4input" type="tel" inputmode="numeric" maxlength="4" data-p4="' + esc(s.staffId) + '" placeholder="휴대폰 뒷 4자리" aria-label="휴대폰 뒷 4자리">' : '') +
       '<button class="' + saveCls + '" type="button" data-save="' + esc(s.staffId) + '"' + (saveDisabled ? ' disabled' : '') + '>' + saveLabel + '</button>' +
       '</div></div></div>';
   }
