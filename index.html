@@ -123,6 +123,13 @@
   .srowBtn:disabled{opacity:.5; cursor:default}
   .srowBtn.on-attend{background:var(--green); border-color:var(--green); color:#fff}
   .srowBtn.on-absent{background:var(--red); border-color:var(--red); color:#fff}
+  .srowBtn.save{background:#f1f5f9; border-color:#cbd5e1; color:#475569}
+  .srowBtn.save.ready{background:var(--blue2); border-color:var(--blue2); color:#fff}
+  .srowBtn.save.done{background:#ecfdf5; border-color:#a7f3d0; color:var(--green)}
+  @media (max-width:420px){
+    .srow{flex-wrap:wrap}
+    .srowR{width:100%; justify-content:flex-end}
+  }
   /* ── 명단 ── */
   .tabs{display:flex; gap:6px; margin:10px 0}
   .tab{
@@ -441,6 +448,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     eventId: '',
     staff: [],
     respmap: {},
+    draft: {},
     counts: { attend: 0, absent: 0, pending: 0, total: 0 },
     listVisible: false,
     query: '',
@@ -763,10 +771,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function staffRowHtml(s) {
     var r = state.respmap[s.staffId];
     var closed = currentEvent() && currentEvent().status === 'closed';
-    var st = r ? r.status : '';
+    var savedSt = r ? r.status : '';
+    var draftSt = state.draft[s.staffId] || '';
+    var st = draftSt || savedSt;
+    var dirty = !!draftSt && draftSt !== savedSt;
     var rowCls = 'srow' + (st === 'attend' ? ' is-attend' : st === 'absent' ? ' is-absent' : '');
     var aCls = 'srowBtn' + (st === 'attend' ? ' on-attend' : '');
     var bCls = 'srowBtn' + (st === 'absent' ? ' on-absent' : '');
+    var saveCls = 'srowBtn save' + (dirty ? ' ready' : savedSt ? ' done' : '');
+    var saveLabel = dirty ? '💾 저장' : (savedSt ? '저장됨' : '저장');
+    var saveDisabled = closed || (!st);
     return '<div class="' + rowCls + '" data-card="' + esc(s.staffId) + '">' +
       '<div class="srowL"><div class="srowTop"><span class="nm">' + esc(s.name) + '</span>' +
       (s.role ? '<span class="rl">' + esc(shortRole(s.role)) + '</span>' : '') +
@@ -774,8 +788,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       (r && r.memo ? '<div style="font-size:11.5px;color:#475569;margin-top:2px">💬 ' + esc(r.memo) + '</div>' : '') +
       '</div>' +
       '<div class="srowR">' +
-      '<button class="' + aCls + '" type="button" data-s="' + esc(s.staffId) + '" data-v="attend"' + (closed ? ' disabled' : '') + '>⭕ 참석</button>' +
-      '<button class="' + bCls + '" type="button" data-s="' + esc(s.staffId) + '" data-v="absent"' + (closed ? ' disabled' : '') + '>❌ 불참</button>' +
+      '<button class="' + aCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="attend"' + (closed ? ' disabled' : '') + '>⭕ 참석</button>' +
+      '<button class="' + bCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="absent"' + (closed ? ' disabled' : '') + '>❌ 불참</button>' +
+      '<button class="' + saveCls + '" type="button" data-save="' + esc(s.staffId) + '"' + (saveDisabled ? ' disabled' : '') + '>' + saveLabel + '</button>' +
       '</div></div>';
   }
 
@@ -789,7 +804,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     if (!q) {
       box.innerHTML = '<div class="slist">' + state.staff.map(staffRowHtml).join('') + '</div>';
-      hint.textContent = '전체 ' + state.staff.length + '명 · 이름 옆 버튼을 누르면 바로 저장됩니다.';
+      hint.textContent = '전체 ' + state.staff.length + '명 · 참석/불참 체크 후 옆의 저장 버튼을 눌러 주세요.';
       hint.classList.remove('hidden');
       return;
     }
@@ -799,11 +814,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       hint.textContent = '명단에 없으면 관리자에게 문의해 주세요.';
       return;
     }
-    var shown = hits.slice(0, 12);
-    box.innerHTML = shown.map(function (s) { return staffCardHtml(s, {}); }).join('');
-    hint.textContent = hits.length > 12
-      ? hits.length + '명 중 ' + shown.length + '명만 보여 줍니다. 이름을 더 넣어 찾아 주세요.'
-      : hits.length + '명 찾았습니다. 내 이름의 버튼을 눌러 주세요.';
+    box.innerHTML = '<div class="slist">' + hits.map(staffRowHtml).join('') + '</div>';
+    hint.textContent = hits.length + '명 찾았습니다. 참석/불참 체크 후 옆의 저장 버튼을 눌러 주세요.';
   }
 
   function renderStatusList() {
@@ -883,6 +895,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         try { mine = JSON.parse(lsGet(LS_MY, '{}') || '{}'); } catch (e) { mine = {}; }
         mine[ev.eventId] = staffId;
         lsSet(LS_MY, JSON.stringify(mine));
+        delete state.draft[staffId];
         state.myStaffId = staffId;
 
         renderCounts();
@@ -1345,6 +1358,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       renderResults();
     });
     $('results').addEventListener('click', function (e) {
+      var pick = e.target.closest('button[data-pick]');
+      if (pick) {
+        var pid = pick.getAttribute('data-pick');
+        state.draft[pid] = pick.getAttribute('data-v');
+        renderResults();
+        return;
+      }
+      var sv = e.target.closest('button[data-save]');
+      if (sv) {
+        var sid = sv.getAttribute('data-save');
+        var st = state.draft[sid] || (state.respmap[sid] && state.respmap[sid].status);
+        if (st) submitVote(sid, st, sv);
+        return;
+      }
       var b = e.target.closest('button[data-s]');
       if (!b) return;
       submitVote(b.getAttribute('data-s'), b.getAttribute('data-v'), b);
