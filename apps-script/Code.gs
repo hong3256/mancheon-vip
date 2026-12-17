@@ -37,7 +37,7 @@ var TAB_RESPONSES = 'Responses';
 
 /* 관리자 비밀번호: 스크립트 속성 ADMIN_PIN 이 있으면 그 값을 먼저 씁니다. */
 var ADMIN_PIN_PROP = 'ADMIN_PIN';
-var DEFAULT_ADMIN_PIN = '0629';
+var DEFAULT_ADMIN_PIN = '2557766';
 
 var TZ = 'Asia/Seoul';
 var LOCK_WAIT_MS = 20000;
