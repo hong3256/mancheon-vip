@@ -113,6 +113,10 @@
   .srowTop{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
   .srowTop .nm{font-size:15px; font-weight:800; letter-spacing:-.02em}
   .srowTop .rl{font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:130px}
+  .srowRWrap{display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0}
+  .srowMsg{font-size:12px; font-weight:800; line-height:1.2}
+  .srowMsg.attend{color:var(--green)}
+  .srowMsg.absent{color:var(--red)}
   .srowR{display:flex; gap:5px; flex-shrink:0}
   .srowBtn{
     font:inherit; font-size:12.5px; font-weight:800; border-radius:9px;
@@ -134,6 +138,7 @@
   .p4input:focus{outline:2px solid #bfdbfe; border-color:var(--blue2)}
   @media (max-width:480px){
     .srow{flex-wrap:wrap}
+    .srowRWrap{width:100%; align-items:flex-end}
     .srowR{width:100%; justify-content:flex-end; flex-wrap:wrap}
   }
   /* ── 명단 ── */
@@ -792,18 +797,24 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var saveLabel = dirty ? '💾 저장' : (savedSt ? '저장됨' : '저장');
     var saveDisabled = closed || (!st);
     var showP4 = !closed && (dirty || !!draftSt);
+    var reactMsg = st === 'attend'
+      ? '<div class="srowMsg attend">😊 탁월한 선택입니다.</div>'
+      : st === 'absent'
+        ? '<div class="srowMsg absent">🤔 무슨일 있으세요~?</div>'
+        : '';
     return '<div class="' + rowCls + '" data-card="' + esc(s.staffId) + '">' +
       '<div class="srowL"><div class="srowTop"><span class="nm">' + esc(s.name) + '</span>' +
       (s.role ? '<span class="rl">' + esc(shortRole(s.role)) + '</span>' : '') +
       badgeOf(s.staffId) + '</div>' +
       (r && r.memo ? '<div style="font-size:11.5px;color:#475569;margin-top:2px">💬 ' + esc(r.memo) + '</div>' : '') +
       '</div>' +
+      '<div class="srowRWrap">' + reactMsg +
       '<div class="srowR">' +
       '<button class="' + aCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="attend"' + (closed ? ' disabled' : '') + '>⭕ 참석</button>' +
       '<button class="' + bCls + '" type="button" data-pick="' + esc(s.staffId) + '" data-v="absent"' + (closed ? ' disabled' : '') + '>❌ 불참</button>' +
       (showP4 ? '<input class="p4input" type="tel" inputmode="numeric" maxlength="4" data-p4="' + esc(s.staffId) + '" placeholder="뒷4자리" aria-label="휴대폰 뒷 4자리">' : '') +
       '<button class="' + saveCls + '" type="button" data-save="' + esc(s.staffId) + '"' + (saveDisabled ? ' disabled' : '') + '>' + saveLabel + '</button>' +
-      '</div></div>';
+      '</div></div></div>';
   }
 
   function renderResults() {
