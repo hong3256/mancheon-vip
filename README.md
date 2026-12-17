@@ -1,0 +1,118 @@
+# 🎉 만천초 전직원 모임 참석 조사 웹앱
+
+만천초등학교 전직원(80명)이 **이름을 찾아 ⭕ 참석 / ❌ 불참만 누르면 끝나는** 모임 참석 조사 앱입니다.
+교직원 명단은 **비공개 Google 시트에만** 있고, 공개 저장소(GitHub Pages)에는 이름·전화번호가 들어가지 않습니다.
+
+- 앱(배포 후): `https://hong3256.github.io/mancheon-rsvp/`
+- DB 시트: `만천초_모임_참석여부_DB` — https://docs.google.com/spreadsheets/d/1UT6eOzKjvMvKxo3sRcPi6_t0zy0wdqTSoCeTgKrPWk4/edit
+- 관리자 비밀번호: `0629` (Code.gs의 스크립트 속성 `ADMIN_PIN`으로 바꿀 수 있음)
+
+## 파일
+
+```
+work/mancheon-rsvp/
+├── index.html                     # 앱 화면(단일 파일, QR 생성 라이브러리 내장)
+├── README.md                      # 이 문서
+├── seed.json                      # 시트에 넣은 초기 데이터(헤더·80명·기본 모임 1건)
+├── apps-script/Code.gs            # Apps Script 백엔드 (시트 ID 연결됨)
+└── test/
+    ├── mock_server.py             # 앱 검증용 모의 서버(Code.gs와 같은 응답 모양)
+    ├── verify_ui.py               # Playwright 화면 검증 (53항목)
+    ├── verify_backend.py          # Code.gs 로직 검증 (79항목)
+    ├── backend_harness.html       # 위 검증이 만드는 실행 파일
+    ├── verify_ui.log / verify_backend.log
+    └── shots/                     # 검증 스크린샷·CSV
+```
+
+## 배포 순서 (진홍님 작업)
+
+1. **시트 확인** — 위 `만천초_모임_참석여부_DB` 링크를 열어 `Staff`(80명) · `Events`(송별회 1건) · `Responses` 탭을 봅니다.
+2. **Apps Script 붙이기** — 시트에서 `확장 프로그램 → Apps Script` 를 열고 `apps-script/Code.gs` 내용을 전부 붙여 넣습니다.
+   (시트에 붙인 스크립트라면 `SPREADSHEET_ID`는 그대로 두어도 됩니다. 이미 들어 있습니다.)
+3. **웹 앱 배포** — `배포 → 새 배포 → 유형 '웹 앱'`
+   - 다음 사용자로 실행: **나**
+   - 액세스 권한: **모든 사용자**
+   - 배포 후 나오는 `https://script.google.com/macros/s/.../exec` 주소를 복사합니다.
+4. **(권장) 관리자 비밀번호 바꾸기** — `프로젝트 설정 → 스크립트 속성` 에 `ADMIN_PIN` 이름으로 새 비밀번호를 넣습니다.
+   넣지 않으면 기본값 `0629`로 동작합니다.
+5. **GitHub 저장소 만들기** — `mancheon-rsvp` 라는 **새 저장소**를 만들어 `index.html` 을 올리고
+   `Settings → Pages` 에서 `main / (root)` 로 배포합니다. (저장소 생성·Pages 켜기는 직접 하셔야 합니다.)
+6. **서버 주소 연결** — 앱을 열고 오른쪽 위 `⚙️ → 서버 주소` 에 3번의 `/exec` 주소를 넣습니다.
+   - 모두에게 같은 주소를 쓰게 하려면 `index.html` 의 `var DEFAULT_SCRIPT_URL = '';` 안에 주소를 넣어 두면 됩니다.
+   - 이미 연결된 기기에서 만든 **QR·링크에는 주소가 함께 들어가므로**, 단톡방에 받은 링크로 들어온 사람은 주소를 넣지 않아도 됩니다.
+7. **모임 준비** — `⚙️ → 모임 관리` 에서 첫 모임(현재 예시 `송별회`)의 이름·일시·장소·안내를 실제 일정으로 고치고 `저장` 합니다.
+   저장하면 QR 창이 떠서 바로 단톡방에 올릴 수 있습니다.
+
+## 직원 화면
+
+- 위쪽에 모임 이름·일시·장소·안내와 **실시간 카운트**(참석 · 불참 · 미응답 / 전체)가 보입니다.
+- **이름 검색**: 이름 일부, 성 한 글자, 초성(`ㅇㅈㅎ`), 직위(`3학년`)로 찾을 수 있습니다.
+- 찾은 카드에서 **⭕ 참석 / ❌ 불참** 을 누르면 바로 저장되고 카운트가 즉시 바뀝니다.
+  같은 사람이 다시 누르면 **덮어쓰기(변경)** 되고, 한 줄 메모(예: `2차만 참석`)도 함께 저장됩니다.
+- 한 번 응답하면 위에 **‘내 응답’ 카드**가 생겨 상태를 다시 확인·변경할 수 있습니다.
+- 참석 명단이 공개된 모임이면 **참석/불참/미응답 명단**이 칩으로 보입니다(미응답은 접혀 있음).
+- `📱 QR·링크 공유` 로 모임 링크·QR을 카톡에 올릴 수 있고, `?event=모임ID` 링크로 바로 그 모임이 열립니다.
+- 다른 일을 하다 앱으로 돌아오면 인원수를 조용히 새로 받아 옵니다(시트 호출을 아끼려 30초 간격).
+
+## 관리자 화면 (⚙️ → PIN)
+
+| 탭 | 기능 |
+|---|---|
+| 모임 관리 | 모임 만들기·수정·마감(진행중/마감)·삭제, 명단 공개 여부, 링크 복사, QR, 모임별 현황 보기 |
+| 참석 현황 | 전체/참석/불참/미응답 탭, 이름·직위 검색, **엑셀(CSV) 내려받기**, **A4 세로 인쇄** |
+| 직원 명단 | 직원 추가·수정·비활성/활성·삭제 (인사발령 대비) |
+
+- 응답 기록이 남아 있는 직원은 삭제되지 않고 안내가 나옵니다 → **비활성**으로 바꾸면 전체 인원과 검색에서 빠집니다.
+- 모임을 삭제하면 그 모임의 응답도 함께 지워집니다(되돌릴 수 없음, 확인 창 있음).
+- 명단 공개를 끄면 직원 화면에는 **인원수만** 보이고 이름 명단은 관리자만 볼 수 있습니다.
+
+## 시트 구조
+
+| 탭 | 열 |
+|---|---|
+| Staff | `staffId`(S001~) · `name` · `role`(직위·담당) · `active`(TRUE/FALSE) |
+| Events | `eventId` · `title` · `dateText` · `location` · `note` · `status`(open/closed) · `showListToAll` · `createdAt` |
+| Responses | `eventId` · `staffId` · `name` · `status`(attend/absent) · `memo` · `updatedAt`(Asia/Seoul `yyyy-MM-dd HH:mm:ss`) |
+
+- 시트 시간대는 `Asia/Seoul` 입니다.
+- **전화번호는 이 시트에도 앱에도 저장하지 않습니다.** 이름과 직위만으로 본인을 찾습니다.
+
+## API (Code.gs)
+
+| 요청 | 설명 |
+|---|---|
+| `GET ?action=ping` | 버전 확인 (`1.0.0`) |
+| `GET ?action=get&eventId=` | 모임 목록·현재 모임·집계·명단·응답(명단 공개 모임만) |
+| `POST {action:'submit', eventId, staffId, status, memo}` | 참석/불참 저장(같은 사람은 덮어쓰기) |
+| `POST {action:'adminCheck', pin}` | PIN 확인 |
+| `POST {action:'adminGet', pin, eventId}` | 관리자용 전체 현황(참석/불참/미응답 목록 포함) |
+| `POST {action:'adminSaveEvent', pin, eventId?, title, dateText, location, note, status, showListToAll}` | 모임 만들기/수정 |
+| `POST {action:'adminDeleteEvent', pin, eventId}` | 모임+응답 삭제 |
+| `POST {action:'adminSaveStaff', pin, staffId?, name, role, active}` | 직원 추가/수정/비활성 |
+| `POST {action:'adminDeleteStaff', pin, staffId}` | 직원 삭제(응답 없을 때만) |
+
+응답은 항상 `{ok:true|false, version, serverTime, ...}` 이고, 실패하면 `error`(예: `EVENT_CLOSED`, `PIN_MISMATCH`)와 `message`가 옵니다.
+
+## 검증 결과 (2026-12-17)
+
+- `verify_ui.py` — **53항목 전부 통과**. 모바일(390×844)·데스크톱(1280×900) 콘솔 오류 0건.
+  이름/초성 검색 → 참석 → 카운트 즉시 반영 → 불참 변경 → 메모 유지, 관리자 PIN(오답 거절/정답 진입),
+  모임 생성·QR 자동 표시, 필터 탭(전체 80 / 참석 1 / 불참 1 / 미응답 78), CSV(81행) 내려받기, A4 인쇄 내용,
+  직원 추가·비활성, 모임 2개일 때 선택 상자, 서버 주소 없는 첫 접속 안내.
+- `verify_backend.py` — **79항목 전부 통과**. Code.gs를 Apps Script 전역을 흉내 낸 환경에서 실제로 실행해
+  덮어쓰기·집계·PIN·모임/직원 CRUD·마감 거절·삭제 시 응답 정리·전화번호 미노출·서울 시간 저장을 확인.
+
+다시 돌려 보려면:
+
+```bash
+LD_LIBRARY_PATH=/workspace/.local/chromedeps/usr/lib/x86_64-linux-gnu \
+  python3 work/mancheon-rsvp/test/verify_ui.py
+LD_LIBRARY_PATH=/workspace/.local/chromedeps/usr/lib/x86_64-linux-gnu \
+  python3 work/mancheon-rsvp/test/verify_backend.py
+```
+
+## 남은 일
+
+- GitHub `mancheon-rsvp` 저장소 생성 + `index.html` 업로드 + Pages 켜기 (직접)
+- Apps Script 웹 앱 배포 후 `/exec` 주소를 앱에 연결 (직접)
+- 배포 후 실제 폰에서 QR 링크 한 번 열어 확인
