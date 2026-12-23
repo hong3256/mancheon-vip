@@ -17,12 +17,13 @@ work/mancheon-rsvp/
 ├── apps-script/Code.gs            # Apps Script 백엔드 (시트 ID 연결됨)
 └── test/
     ├── mock_server.py             # 앱 검증용 모의 서버(Code.gs와 같은 응답 모양)
-    ├── verify_ui_v13.py           # Playwright 화면 검증, 최신 v1.3.0 (115항목)
+    ├── verify_ui_v14.py           # Playwright 화면 검증, 최신 v1.4.0 (일시 달력·시간 선택기 50항목)
+    ├── verify_ui_v13.py           # v1.3.0 응답 초기화 회귀 (115항목)
     ├── verify_ui.py / verify_ui_v12.py  # 이전 버전 화면 검증
     ├── verify_backend.py          # Code.gs 로직 검증 (157항목)
     ├── backend_harness.html       # 위 검증이 만드는 실행 파일
-    ├── verify_ui_v13.log / verify_backend.log
-    └── shots_v13/                 # 최신 검증 스크린샷·CSV
+    ├── verify_ui_v14.log / verify_ui_v13.log / verify_backend.log
+    └── shots_v14/ · shots_v13/    # 최신 검증 스크린샷·CSV
 ```
 
 ## 배포 순서 (진홍님 작업)
@@ -60,6 +61,8 @@ work/mancheon-rsvp/
 | 탭 | 기능 |
 |---|---|
 | 모임 관리 | 모임 만들기·수정·마감(진행중/마감)·삭제, 명단 공개 여부, 링크 복사, QR, 모임별 현황 보기 |
+
+- **일시 입력(v1.4.0)**: 자유 텍스트 대신 **달력(`<input type="date">`) + 시/분 선택 상자**로 고릅니다. 고르는 즉시 `2027년 1월 4일 (월) 17:30` 같은 미리보기가 나오고, 저장은 시트가 날짜 셀로 자동 변환하지 않는 한국어 형식으로 보냅니다. 기존에 저장된 `Sun Jan 04 2026 17:30:00 GMT+0900 …`(시트가 날짜로 바꾼 값), `12월 30일 (수) 17시 30분`, `2027. 1. 4. (월) 17:30`, `2026-12-23T18:00:00` 같은 값도 수정할 때 달력·시간에 자동으로 채워지고, 읽지 못한 옛 글자는 안내와 함께 원문 그대로 유지됩니다. **Code.gs 변경·재배포 없이 `index.html`만 바꾸면 됩니다.**
 | 참석 현황 | 전체/참석/불참/미응답 탭, 이름·직위 검색, **엑셀(CSV) 내려받기**, **A4 세로 인쇄**, 응답한 사람의 **초기화**(미응답으로 되돌리기), 상단 **전체 초기화** |
 | 직원 명단 | 직원 추가·수정·비활성/활성·삭제 (인사발령 대비) |
 
@@ -100,6 +103,16 @@ work/mancheon-rsvp/
 
 응답은 항상 `{ok:true|false, version, serverTime, ...}` 이고, 실패하면 `error`(예: `EVENT_CLOSED`, `PIN_MISMATCH`)와 `message`가 옵니다.
 
+## 검증 결과 (2026-12-23, v1.4.0 · 일시 선택기)
+
+- `verify_ui_v14.py` — **50항목 전부 통과**. 모바일(390×844)·데스크톱(1280×900) 콘솔 오류 0건.
+  `type=date` 달력 + 시 24개·분 60개 선택, 선택 즉시 한국어 미리보기, 날짜·시간 누락 시 저장 차단,
+  기존 형식 5가지(JavaScript Date 문자열·한국어·점·ISO·파싱 불가) 자동 채움/원문 유지,
+  새 모임·기존 모임 수정 payload의 `dateText`가 `2027년 1월 4일 (월) 17:30` 형식인지 확인,
+  직원·관리자 화면에서 GMT 문자열이 읽기 쉬운 일시로 표시되는지 확인.
+- `verify_ui_v13.py` — **115항목 전부 통과**(기존 응답 초기화·직원 뒷4자리 회귀, 새 선택기로 갱신).
+- `Code.gs`는 v1.3.0 그대로이며 백엔드 재배포가 필요 없습니다.
+
 ## 검증 결과 (2026-12-23, v1.3.0)
 
 - `verify_ui_v13.py` — **115항목 전부 통과**. 모바일(390×844)·데스크톱(1280×900) 콘솔 오류 0건.
@@ -131,6 +144,8 @@ work/mancheon-rsvp/
 다시 돌려 보려면:
 
 ```bash
+LD_LIBRARY_PATH=/workspace/.local/chromedeps/usr/lib/x86_64-linux-gnu \
+  python3 work/mancheon-rsvp/test/verify_ui_v14.py
 LD_LIBRARY_PATH=/workspace/.local/chromedeps/usr/lib/x86_64-linux-gnu \
   python3 work/mancheon-rsvp/test/verify_ui_v13.py
 LD_LIBRARY_PATH=/workspace/.local/chromedeps/usr/lib/x86_64-linux-gnu \

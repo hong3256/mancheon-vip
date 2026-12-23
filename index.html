@@ -164,6 +164,17 @@
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px}
   .field{margin-bottom:10px}
   .field label{display:block; font-size:12.5px; font-weight:800; color:#334155; margin-bottom:5px}
+  .dtRow{display:flex; gap:8px; align-items:stretch}
+  .dtRow input[type=date]{flex:1 1 auto; min-width:0; font:inherit; width:100%; padding:11px 10px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); min-height:48px}
+  .timePick{display:flex; align-items:center; gap:4px; flex:0 0 auto}
+  .timePick select{width:86px; min-height:48px; padding:11px 4px 11px 8px; font-weight:700}
+  .timePick .colon{font-weight:900; color:var(--muted); margin:0 -1px}
+  .dtPrev{margin-top:7px; padding:8px 10px; border-radius:10px; border:1px dashed #bfdbfe; background:#f8fbff; color:#1d4ed8; font-size:13px; font-weight:800; line-height:1.35}
+  .dtPrev.empty{color:var(--muted); font-weight:600; border-color:var(--line); background:#f8fafc}
+  .dtWarn{margin-top:6px; padding:8px 10px; border-radius:10px; border:1px solid #fde68a; background:#fffbeb; color:#92400e; font-size:12px; font-weight:700; line-height:1.4}
+  @media (max-width:420px){
+    .timePick select{width:82px}
+  }
   .switch{display:flex; align-items:center; gap:9px; padding:6px 0}
   .switch input{width:20px; height:20px; min-height:0; flex:0 0 auto; accent-color:var(--blue2)}
   .switch label{font-size:13.5px; font-weight:700; margin:0}
@@ -327,7 +338,19 @@
       <h2 id="evFormTitle">새 모임 만들기</h2>
       <div class="sub">모임 이름·일시·장소를 넣고 저장하면 바로 링크를 보낼 수 있습니다.</div>
       <div class="field"><label for="efTitle">모임 이름 *</label><input id="efTitle" type="text" maxlength="60" placeholder="예: 2026 송별회"></div>
-      <div class="field"><label for="efDate">일시</label><input id="efDate" type="text" maxlength="60" placeholder="예: 12월 23일(수) 18:00"></div>
+      <div class="field">
+        <label for="efDate">일시 *</label>
+        <div class="dtRow">
+          <input id="efDate" type="date" aria-label="모임 날짜">
+          <div class="timePick" role="group" aria-label="모임 시간 선택">
+            <select id="efHour" aria-label="시"></select>
+            <span class="colon">:</span>
+            <select id="efMin" aria-label="분"></select>
+          </div>
+        </div>
+        <div class="dtPrev empty" id="efDatePreview" aria-live="polite">날짜와 시간을 선택하세요.</div>
+        <div class="dtWarn" id="efDateWarn" hidden></div>
+      </div>
       <div class="field"><label for="efPlace">장소 <span style="font-weight:400;color:var(--muted)">(입력 시 네이버지도 길찾기 자동 연결)</span></label><input id="efPlace" type="text" maxlength="120" placeholder="예: 춘천 명동 ○○식당 (또는 naver.me 지도 링크)"></div>
       <div class="field"><label for="efNote">안내 문구</label><textarea id="efNote" rows="2" maxlength="300" placeholder="예: 회비 3만원, 2차는 근처 노래방입니다."></textarea></div>
       <div class="grid2">
@@ -481,7 +504,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     listVisible: false,
     query: '',
     myStaffId: '',
-    admin: { unlocked: false, pin: '', data: null, panel: 'event', filter: 'all', query: '', editEvent: '', editStaff: '' }
+    admin: { unlocked: false, pin: '', data: null, panel: 'event', filter: 'all', query: '', editEvent: '', editStaff: '', editDateLegacy: '' }
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -493,6 +516,160 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return String(s === null || s === undefined ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  /* =========================================================
+     일시 선택·표시 도우미
+     — 시트가 날짜 셀로 바꿔 버린 값(Date 문자열)과 예전 자유 입력을 모두 읽습니다.
+     — 저장은 시트가 다시 날짜로 자동 변환하지 않는 한국어 형식으로 합니다.
+     ========================================================= */
+  var KO_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  var EN_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+  function dtPad_(n) { n = Number(n); return (n < 10 ? '0' : '') + n; }
+  function dtValid_(y, m, d) {
+    if (!(y >= 1900 && y <= 2999 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return false;
+    var t = new Date(y, m - 1, d);
+    return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d;
+  }
+  function dtWeekday_(y, m, d) { return KO_DAYS[new Date(y, m - 1, d).getDay()]; }
+  function dtKorean_(y, m, d, hh, mm) {
+    var out = y + '년 ' + m + '월 ' + d + '일 (' + dtWeekday_(y, m, d) + ')';
+    if (hh !== null && hh !== undefined && hh !== '' && mm !== null && mm !== undefined && mm !== '') {
+      out += ' ' + dtPad_(hh) + ':' + dtPad_(mm);
+    }
+    return out;
+  }
+  function dtResolveYear_(m, d, wd) {
+    var now = new Date();
+    var ty = now.getFullYear();
+    var today = new Date(ty, now.getMonth(), now.getDate());
+    var ys = [ty - 1, ty, ty + 1, ty + 2];
+    var ok = [];
+    for (var i = 0; i < ys.length; i++) {
+      var y = ys[i];
+      if (!dtValid_(y, m, d)) continue;
+      if (wd && dtWeekday_(y, m, d) !== wd) continue;
+      ok.push(y);
+    }
+    if (!ok.length) return wd ? null : ty;
+    for (var j = 0; j < ok.length; j++) {
+      if (new Date(ok[j], m - 1, d) >= today) return ok[j];
+    }
+    return ok[ok.length - 1];
+  }
+  function dtTimeFrom_(rest) {
+    var s = String(rest || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s) return null;
+    s = s.replace(/^[\s,·\-]*(?:\(?\s*[일월화수목금토]\s*\)?\s*(?:요일)?|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?)[,\s]*/i, '');
+    var ap = null;
+    if (/오전|(?:^|[^a-z])am(?:[^a-z]|$)/i.test(s)) ap = 'am';
+    else if (/오후|(?:^|[^a-z])pm(?:[^a-z]|$)/i.test(s)) ap = 'pm';
+    var m = s.match(/(\d{1,2})\s*(?::|시)\s*(?:(\d{1,2})\s*(?:분|min)?)?/);
+    if (!m) return null;
+    var h = parseInt(m[1], 10);
+    var mi = m[2] !== undefined ? parseInt(m[2], 10) : 0;
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    if (!(h >= 0 && h <= 23 && mi >= 0 && mi <= 59)) return null;
+    return { hour: dtPad_(h), min: dtPad_(mi) };
+  }
+  function parseDateTimeText_(text) {
+    var s = String(text === null || text === undefined ? '' : text).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s) return null;
+    var m, y, mo, d, h, mi, ap, rest;
+
+    /* 1) JavaScript Date 문자열: Sun Jan 04 2026 17:30:00 GMT+0900 (Korean Standard Time) */
+    m = s.match(/^(?:[A-Za-z]{3,9},?\s+)?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2}),?\s+(\d{4})[\s,T]+(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(AM|PM))?/i);
+    if (m) {
+      y = parseInt(m[3], 10); mo = EN_MONTHS[m[1].toLowerCase()]; d = parseInt(m[2], 10);
+      h = parseInt(m[4], 10); mi = parseInt(m[5], 10); ap = m[6] ? m[6].toLowerCase() : null;
+      if (ap === 'pm' && h < 12) h += 12;
+      if (ap === 'am' && h === 12) h = 0;
+      if (!dtValid_(y, mo, d) || h < 0 || h > 23 || mi < 0 || mi > 59) return null;
+      return { year: y, month: mo, day: d, hour: dtPad_(h), min: dtPad_(mi), date: y + '-' + dtPad_(mo) + '-' + dtPad_(d) };
+    }
+
+    /* 2) ISO 형식: 2026-12-23T18:00:00 */
+    m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})[T\s]+(\d{1,2}):(\d{2})(?::\d{2})?/);
+    if (m) {
+      y = parseInt(m[1], 10); mo = parseInt(m[2], 10); d = parseInt(m[3], 10); h = parseInt(m[4], 10); mi = parseInt(m[5], 10);
+      if (!dtValid_(y, mo, d) || h < 0 || h > 23 || mi < 0 || mi > 59) return null;
+      return { year: y, month: mo, day: d, hour: dtPad_(h), min: dtPad_(mi), date: y + '-' + dtPad_(mo) + '-' + dtPad_(d) };
+    }
+
+    /* 3) 연도가 있는 한국어·점·하이픈 날짜: 2027년 1월 4일(월) 17:30 / 2027. 1. 4. (월) 17:30 */
+    m = s.match(/^(\d{4})\s*(?:년|[.\-/])\s*(\d{1,2})\s*(?:월|[.\-/])\s*(\d{1,2})\s*(?:일|\.)?\s*(.*)$/);
+    if (m) {
+      y = parseInt(m[1], 10); mo = parseInt(m[2], 10); d = parseInt(m[3], 10); rest = m[4] || '';
+      if (!dtValid_(y, mo, d)) return null;
+      var t1 = dtTimeFrom_(rest);
+      return { year: y, month: mo, day: d, hour: t1 ? t1.hour : '', min: t1 ? t1.min : '', date: y + '-' + dtPad_(mo) + '-' + dtPad_(d) };
+    }
+
+    /* 4) 연도가 없는 한국어 날짜: 12월 30일 (수) 17시 30분 / 1월 4일 일요일 17:30 */
+    m = s.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(.*)$/);
+    if (m) {
+      mo = parseInt(m[1], 10); d = parseInt(m[2], 10); rest = m[3] || '';
+      var wm = rest.match(/([일월화수목금토])요일/) || rest.match(/\(\s*([일월화수목금토])\s*\)/);
+      var wd = wm ? wm[1] : null;
+      y = dtResolveYear_(mo, d, wd);
+      if (!y || !dtValid_(y, mo, d)) return null;
+      var t2 = dtTimeFrom_(rest);
+      return { year: y, month: mo, day: d, hour: t2 ? t2.hour : '', min: t2 ? t2.min : '', date: y + '-' + dtPad_(mo) + '-' + dtPad_(d) };
+    }
+
+    /* 5) 연도 없는 12/30(수) 18:00 같은 형식 */
+    m = s.match(/^(\d{1,2})[\/](\d{1,2})\.?\s*(.*)$/);
+    if (m) {
+      mo = parseInt(m[1], 10); d = parseInt(m[2], 10); rest = m[3] || '';
+      var wm2 = rest.match(/([일월화수목금토])요일/) || rest.match(/\(\s*([일월화수목금토])\s*\)/);
+      var wd2 = wm2 ? wm2[1] : null;
+      y = dtResolveYear_(mo, d, wd2);
+      if (!y || !dtValid_(y, mo, d)) return null;
+      var t3 = dtTimeFrom_(rest);
+      return { year: y, month: mo, day: d, hour: t3 ? t3.hour : '', min: t3 ? t3.min : '', date: y + '-' + dtPad_(mo) + '-' + dtPad_(d) };
+    }
+    return null;
+  }
+  function prettyDateText_(text) {
+    var p = parseDateTimeText_(text);
+    if (!p) return String(text === null || text === undefined ? '' : text).trim();
+    return dtKorean_(p.year, p.month, p.day, p.hour, p.min);
+  }
+  function dtPreviewText_() {
+    var dv = $('efDate').value || '';
+    var hv = $('efHour').value || '';
+    var mv = $('efMin').value || '';
+    var m = dv.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    if (!dtValid_(y, mo, d)) return '';
+    return dtKorean_(y, mo, d, hv, mv) + (hv === '' || mv === '' ? ' · 시간 미선택' : '');
+  }
+  function updateDatePreview_() {
+    var txt = dtPreviewText_();
+    var prev = $('efDatePreview');
+    if (txt) {
+      prev.textContent = txt;
+      prev.classList.remove('empty');
+    } else if (state.admin.editDateLegacy) {
+      prev.textContent = '날짜를 새로 고르면 저장할 때 일시가 바뀝니다.';
+      prev.classList.add('empty');
+    } else {
+      prev.textContent = '날짜와 시간을 선택하세요.';
+      prev.classList.add('empty');
+    }
+  }
+  function fillTimeSelects_() {
+    var h = $('efHour'), mi = $('efMin');
+    if (!h || !mi) return;
+    var hh = '<option value="">시</option>';
+    for (var i = 0; i < 24; i++) hh += '<option value="' + dtPad_(i) + '">' + dtPad_(i) + '시</option>';
+    var mm = '<option value="">분</option>';
+    for (var j = 0; j < 60; j++) mm += '<option value="' + dtPad_(j) + '">' + dtPad_(j) + '분</option>';
+    h.innerHTML = hh;
+    mi.innerHTML = mm;
   }
 
   var toastTimer = null;
@@ -709,7 +886,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     var mUrl = naverMapUrl(ev);
     var meta = [];
-    if (ev.dateText) meta.push('<span>🗓️ <b>' + esc(ev.dateText) + '</b></span>');
+    if (ev.dateText) meta.push('<span>🗓️ <b>' + esc(prettyDateText_(ev.dateText)) + '</b></span>');
     if (ev.location) {
       if (mUrl) {
         meta.push('<span>📍 <a href="' + esc(mUrl) + '" target="_blank" rel="noopener noreferrer" style="color:var(--blue);font-weight:700;text-decoration:underline">' + esc(ev.location) + '</a></span>');
@@ -1124,7 +1301,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         '<div class="t"><b>' + esc(e.title) + '</b>' +
         '<span class="badge ' + (e.status === 'open' ? 'open' : 'closed') + '">' + (e.status === 'open' ? '진행중' : '마감') + '</span>' +
         (isCur ? '<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe">현재</span>' : '') + '</div>' +
-        '<div class="m">' + esc(e.dateText || '일시 미정') + (e.location ? ' · ' + esc(e.location) : '') + '</div>' +
+        '<div class="m">' + esc(e.dateText ? prettyDateText_(e.dateText) : '일시 미정') + (e.location ? ' · ' + esc(e.location) : '') + '</div>' +
         '<div class="m">참석 ' + (c.attend || 0) + ' · 불참 ' + (c.absent || 0) + ' · 미응답 ' + (c.pending || 0) + ' / 전체 ' + (c.total || 0) +
         ' · 명단 ' + (e.showListToAll ? '공개' : '관리자만') + '</div>' +
         '<div class="acts">' +
@@ -1145,7 +1322,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     state.admin.editEvent = eventId;
     $('evFormTitle').textContent = '모임 수정';
     $('efTitle').value = e.title || '';
-    $('efDate').value = e.dateText || '';
+    var parsed = parseDateTimeText_(e.dateText || '');
+    $('efDate').value = parsed ? parsed.date : '';
+    $('efHour').value = parsed && parsed.hour !== '' ? parsed.hour : '';
+    $('efMin').value = parsed && parsed.min !== '' ? parsed.min : '';
+    state.admin.editDateLegacy = !parsed && e.dateText ? String(e.dateText).trim() : '';
+    $('efDateWarn').hidden = !state.admin.editDateLegacy;
+    if (state.admin.editDateLegacy) {
+      $('efDateWarn').textContent = '기존 일시 “' + state.admin.editDateLegacy + '”은(는) 자동으로 읽지 못했습니다. 날짜·시간을 새로 고르지 않고 저장하면 기존 글자를 그대로 둡니다.';
+    }
+    updateDatePreview_();
     $('efPlace').value = e.location || '';
     $('efNote').value = e.note || '';
     $('efStatus').value = e.status || 'open';
@@ -1159,6 +1345,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     $('evFormTitle').textContent = '새 모임 만들기';
     $('efTitle').value = '';
     $('efDate').value = '';
+    $('efHour').value = '';
+    $('efMin').value = '';
+    state.admin.editDateLegacy = '';
+    $('efDateWarn').hidden = true;
+    $('efDateWarn').textContent = '';
+    updateDatePreview_();
     $('efPlace').value = '';
     $('efNote').value = '';
     $('efStatus').value = 'open';
@@ -1169,12 +1361,25 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function saveEvent() {
     var title = String($('efTitle').value || '').trim();
     if (!title) { $('efMsg').textContent = '모임 이름을 넣어 주세요.'; $('efTitle').focus(); return; }
+    var dv = $('efDate').value || '', hv = $('efHour').value || '', mv = $('efMin').value || '';
+    var dateText = '';
+    if (!dv && !hv && !mv && state.admin.editDateLegacy) {
+      dateText = state.admin.editDateLegacy;
+    } else {
+      if (!dv) { $('efMsg').textContent = '달력에서 모임 날짜를 선택해 주세요.'; $('efDate').focus(); return; }
+      if (hv === '' || mv === '') { $('efMsg').textContent = '모임 시간(시·분)을 선택해 주세요.'; $('efHour').focus(); return; }
+      var dm = dv.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!dm || !dtValid_(parseInt(dm[1], 10), parseInt(dm[2], 10), parseInt(dm[3], 10))) {
+        $('efMsg').textContent = '날짜를 다시 선택해 주세요.'; $('efDate').focus(); return;
+      }
+      dateText = dtKorean_(parseInt(dm[1], 10), parseInt(dm[2], 10), parseInt(dm[3], 10), hv, mv);
+    }
     var body = {
       action: 'adminSaveEvent',
       pin: state.admin.pin,
       eventId: state.admin.editEvent || '',
       title: title,
-      dateText: $('efDate').value,
+      dateText: dateText,
       location: $('efPlace').value,
       note: $('efNote').value,
       status: $('efStatus').value,
@@ -1237,7 +1442,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var d = state.admin.data;
     if (!d) return;
     var ev = adminEvent();
-    $('statusSub').textContent = ev ? (ev.title + (ev.dateText ? ' · ' + ev.dateText : '')) : '모임이 없습니다.';
+    $('statusSub').textContent = ev ? (ev.title + (ev.dateText ? ' · ' + prettyDateText_(ev.dateText) : '')) : '모임이 없습니다.';
     var c = d.counts || {};
     $('statusStat').innerHTML = '참석 <b>' + (c.attend || 0) + '</b> · 불참 <b>' + (c.absent || 0) + '</b> · 미응답 <b>' + (c.pending || 0) + '</b> / 전체 <b>' + (c.total || 0) + '</b>';
     if ($('resetAllBtn')) $('resetAllBtn').disabled = !ev;
@@ -1334,7 +1539,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var c = state.admin.data.counts || {};
     var label = state.admin.filter === 'all' ? '전체' : statusLabel(state.admin.filter);
     var html = '<h1>' + esc(ev.title) + ' 참석 여부 (' + esc(label) + ')</h1>' +
-      '<div class="pmeta">' + esc((ev.dateText || '') + (ev.location ? ' · ' + ev.location : '')) + '<br>' +
+      '<div class="pmeta">' + esc((ev.dateText ? prettyDateText_(ev.dateText) : '') + (ev.location ? ' · ' + ev.location : '')) + '<br>' +
       '참석 ' + (c.attend || 0) + '명 · 불참 ' + (c.absent || 0) + '명 · 미응답 ' + (c.pending || 0) + '명 / 전체 ' + (c.total || 0) + '명 · 출력일 ' + todayLabel() +
       ' · 만천초등학교</div>' +
       '<table><thead><tr><th>번호</th><th>이름</th><th>직위·담당</th><th>응답</th><th>메모</th><th>응답시각</th></tr></thead><tbody>' +
@@ -1461,6 +1666,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      이벤트 연결
      ========================================================= */
   function bind() {
+    fillTimeSelects_();
+    updateDatePreview_();
+    $('efDate').addEventListener('change', updateDatePreview_);
+    $('efDate').addEventListener('input', updateDatePreview_);
+    $('efHour').addEventListener('change', updateDatePreview_);
+    $('efMin').addEventListener('change', updateDatePreview_);
     $('setupSave').onclick = saveSetup;
     $('setupUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') saveSetup(); });
 
@@ -1623,7 +1834,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   // 테스트에서 쓰는 최소 노출
-  window.__rsvp = { state: state, load: load, matchStaff: matchStaff, chosung: chosung };
+  window.__rsvp = { state: state, load: load, matchStaff: matchStaff, chosung: chosung, parseDateTimeText: parseDateTimeText_, prettyDateText: prettyDateText_, dtKorean: dtKorean_ };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
