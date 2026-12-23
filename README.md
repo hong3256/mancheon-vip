@@ -17,11 +17,12 @@ work/mancheon-rsvp/
 ├── apps-script/Code.gs            # Apps Script 백엔드 (시트 ID 연결됨)
 └── test/
     ├── mock_server.py             # 앱 검증용 모의 서버(Code.gs와 같은 응답 모양)
-    ├── verify_ui.py               # Playwright 화면 검증 (53항목)
-    ├── verify_backend.py          # Code.gs 로직 검증 (79항목)
+    ├── verify_ui_v13.py           # Playwright 화면 검증, 최신 v1.3.0 (115항목)
+    ├── verify_ui.py / verify_ui_v12.py  # 이전 버전 화면 검증
+    ├── verify_backend.py          # Code.gs 로직 검증 (157항목)
     ├── backend_harness.html       # 위 검증이 만드는 실행 파일
-    ├── verify_ui.log / verify_backend.log
-    └── shots/                     # 검증 스크린샷·CSV
+    ├── verify_ui_v13.log / verify_backend.log
+    └── shots_v13/                 # 최신 검증 스크린샷·CSV
 ```
 
 ## 배포 순서 (진홍님 작업)
@@ -59,11 +60,14 @@ work/mancheon-rsvp/
 | 탭 | 기능 |
 |---|---|
 | 모임 관리 | 모임 만들기·수정·마감(진행중/마감)·삭제, 명단 공개 여부, 링크 복사, QR, 모임별 현황 보기 |
-| 참석 현황 | 전체/참석/불참/미응답 탭, 이름·직위 검색, **엑셀(CSV) 내려받기**, **A4 세로 인쇄** |
+| 참석 현황 | 전체/참석/불참/미응답 탭, 이름·직위 검색, **엑셀(CSV) 내려받기**, **A4 세로 인쇄**, 응답한 사람의 **초기화**(미응답으로 되돌리기), 상단 **전체 초기화** |
 | 직원 명단 | 직원 추가·수정·비활성/활성·삭제 (인사발령 대비) |
 
 - 응답 기록이 남아 있는 직원은 삭제되지 않고 안내가 나옵니다 → **비활성**으로 바꾸면 전체 인원과 검색에서 빠집니다.
 - 모임을 삭제하면 그 모임의 응답도 함께 지워집니다(되돌릴 수 없음, 확인 창 있음).
+- **초기화**(v1.3.0): 현황표에서 참석/불참인 행의 `초기화` 를 누르면 확인 창 뒤 그 사람 응답만 지워 **미응답**으로 되돌립니다.
+  현황 상단 `전체 초기화` 는 그 모임의 응답을 모두 지워 전원 미응답으로 되돌립니다(모임·직원 명단은 그대로 남음, 되돌릴 수 없음).
+  둘 다 관리자 PIN을 확인하며, 시트에서는 `Responses` 탭의 해당 행만 지웁니다(같은 사람 행이 중복이면 모두 삭제).
 - 명단 공개를 끄면 직원 화면에는 **인원수만** 보이고 이름 명단은 관리자만 볼 수 있습니다.
 
 ## 시트 구조
@@ -82,7 +86,7 @@ work/mancheon-rsvp/
 
 | 요청 | 설명 |
 |---|---|
-| `GET ?action=ping` | 버전 확인 (`1.2.0`) |
+| `GET ?action=ping` | 버전 확인 (`1.3.0`) |
 | `GET ?action=get&eventId=` | 모임 목록·현재 모임·집계·명단·응답(명단 공개 모임만) |
 | `POST {action:'submit', eventId, staffId, status, memo, phoneLast4}` | 참석/불참 저장(같은 사람은 덮어쓰기, `phoneLast4` 본인 확인) |
 | `POST {action:'adminCheck', pin}` | PIN 확인 |
@@ -91,8 +95,21 @@ work/mancheon-rsvp/
 | `POST {action:'adminDeleteEvent', pin, eventId}` | 모임+응답 삭제 |
 | `POST {action:'adminSaveStaff', pin, staffId?, name, role, active, phoneLast4}` | 직원 추가/수정/비활성 (새 직원은 `phoneLast4` 숫자 4자리 필수, 수정 시 비우면 기존 값 유지) |
 | `POST {action:'adminDeleteStaff', pin, staffId}` | 직원 삭제(응답 없을 때만) |
+| `POST {action:'adminResetResponse', pin, eventId, staffId}` | 직원 한 명 응답 초기화(미응답으로). `Responses` 에서 두 값이 맞는 행을 모두 삭제, 응답 `{ok, eventId, staffId, removed}` |
+| `POST {action:'adminResetAllResponses', pin, eventId}` | 모임 전체 응답 초기화(전원 미응답으로). 모임·직원 명단은 보존, 응답 `{ok, eventId, removedCount}` |
 
 응답은 항상 `{ok:true|false, version, serverTime, ...}` 이고, 실패하면 `error`(예: `EVENT_CLOSED`, `PIN_MISMATCH`)와 `message`가 옵니다.
+
+## 검증 결과 (2026-12-23, v1.3.0)
+
+- `verify_ui_v13.py` — **115항목 전부 통과**. 모바일(390×844)·데스크톱(1280×900) 콘솔 오류 0건.
+  사람별 초기화(확인 취소 시 요청 없음·수락 시 `adminResetResponse` payload와 미응답 전환·해당 행만 사라짐),
+  전체 초기화(확인 취소·수락 시 `adminResetAllResponses`, 전원 미응답·모임/직원 보존·직원 화면 반영),
+  잘못된 PIN이면 거절 안내 후 응답 유지, 미응답 행에는 초기화 버튼 없음,
+  기존 휴대폰 뒷 4자리 등록·수정·본인 확인과 현황표·CSV·인쇄·모임 생성 회귀 확인.
+- `verify_backend.py` — **157항목 전부 통과**. Code.gs v1.3.0을 Apps Script 전역 흉내 환경에서 실행해 확인.
+  버전 `1.3.0`, 사람별 초기화(응답 1건·미응답 직원 0건·중복 행 3건 모두 삭제), 전체 초기화(그 모임만·다른 모임 보존·모임/직원 유지),
+  틀린 PIN·PIN 없음·필수값 누락·없는 모임/직원 거절, 기존 v1.2.0 기능 회귀 전부 확인.
 
 ## 검증 결과 (2026-12-23, v1.2.0)
 
@@ -115,7 +132,7 @@ work/mancheon-rsvp/
 
 ```bash
 LD_LIBRARY_PATH=/workspace/.local/chromedeps/usr/lib/x86_64-linux-gnu \
-  python3 work/mancheon-rsvp/test/verify_ui.py
+  python3 work/mancheon-rsvp/test/verify_ui_v13.py
 LD_LIBRARY_PATH=/workspace/.local/chromedeps/usr/lib/x86_64-linux-gnu \
   python3 work/mancheon-rsvp/test/verify_backend.py
 ```

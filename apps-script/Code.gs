@@ -27,9 +27,15 @@
  *       - 새 직원(staffId 없음)은 phoneLast4(숫자 4자리)가 꼭 필요합니다.
  *       - 수정할 때 phoneLast4를 비워 보내면 지금 값을 그대로 둡니다.
  *  POST {action:'adminDeleteStaff', pin, staffId}
+ *  POST {action:'adminResetResponse', pin, eventId, staffId}
+ *       - 직원 한 명의 응답을 지워 '미응답'으로 되돌립니다. (같은 사람 행이 여러 개면 모두 삭제)
+ *       - 응답: { ok:true, eventId, staffId, removed: 삭제한 행 수 }
+ *  POST {action:'adminResetAllResponses', pin, eventId}
+ *       - 모임 하나의 응답을 모두 지워 전원 '미응답'으로 되돌립니다. (모임·직원 명단은 그대로)
+ *       - 응답: { ok:true, eventId, removedCount: 삭제한 행 수 }
  */
 
-var VERSION = '1.2.0';
+var VERSION = '1.3.0';
 
 /* 스프레드시트 ID (만천초_모임_참석여부_DB). 비워 두면 이 스크립트가 붙어 있는 시트를 씁니다. */
 var SPREADSHEET_ID = '1UT6eOzKjvMvKxo3sRcPi6_t0zy0wdqTSoCeTgKrPWk4';
@@ -83,6 +89,8 @@ function doPost(e) {
     if (action === 'adminDeleteEvent') return adminDeleteEvent_(body);
     if (action === 'adminSaveStaff') return adminSaveStaff_(body);
     if (action === 'adminDeleteStaff') return adminDeleteStaff_(body);
+    if (action === 'adminResetResponse') return adminResetResponse_(body);
+    if (action === 'adminResetAllResponses') return adminResetAllResponses_(body);
 
     return fail_('UNKNOWN_ACTION', '알 수 없는 요청입니다: ' + action);
   } catch (err) {
@@ -723,6 +731,58 @@ function adminDeleteStaff_(body) {
     }
     sheet_(TAB_STAFF).deleteRow(person._row);
     return ok_({ deleted: staffId, staffCount: staffAll_().filter(function (s) { return s.active; }).length });
+  });
+}
+
+/* 직원 한 명의 응답을 지워 '미응답'으로 되돌립니다. 같은 사람의 행이 여러 개면 모두 지웁니다. */
+function adminResetResponse_(body) {
+  var guard = pinGuard_(body);
+  if (guard) return guard;
+  var eventId = String(body.eventId || '').trim();
+  var staffId = String(body.staffId || '').trim();
+  if (!eventId) return fail_('BAD_REQUEST', '초기화할 모임을 선택해 주세요.');
+  if (!staffId) return fail_('BAD_REQUEST', '초기화할 직원을 선택해 주세요.');
+
+  return withLock_(function () {
+    var event = findEvent_(eventId);
+    if (!event) return fail_('EVENT_NOT_FOUND', '모임을 찾지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+    if (!findStaff_(staffAll_(), staffId)) return fail_('STAFF_NOT_FOUND', '명단에서 찾을 수 없는 직원입니다. 새로고침 후 다시 시도해 주세요.');
+
+    var sh = sheet_(TAB_RESPONSES);
+    var rs = rows_(TAB_RESPONSES);
+    var removed = 0;
+    /* 아래에서부터 지워야 위쪽 행 번호가 밀리지 않습니다. */
+    for (var i = rs.length - 1; i >= 0; i--) {
+      if (String(rs[i].eventId || '').trim() === eventId && String(rs[i].staffId || '').trim() === staffId) {
+        sh.deleteRow(rs[i]._row);
+        removed++;
+      }
+    }
+    return ok_({ eventId: eventId, staffId: staffId, removed: removed });
+  });
+}
+
+/* 모임 하나의 응답을 모두 지워 전원 '미응답'으로 되돌립니다. 모임과 직원 명단은 그대로 둡니다. */
+function adminResetAllResponses_(body) {
+  var guard = pinGuard_(body);
+  if (guard) return guard;
+  var eventId = String(body.eventId || '').trim();
+  if (!eventId) return fail_('BAD_REQUEST', '초기화할 모임을 선택해 주세요.');
+
+  return withLock_(function () {
+    var event = findEvent_(eventId);
+    if (!event) return fail_('EVENT_NOT_FOUND', '모임을 찾지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+
+    var sh = sheet_(TAB_RESPONSES);
+    var rs = rows_(TAB_RESPONSES);
+    var removedCount = 0;
+    for (var i = rs.length - 1; i >= 0; i--) {
+      if (String(rs[i].eventId || '').trim() === eventId) {
+        sh.deleteRow(rs[i]._row);
+        removedCount++;
+      }
+    }
+    return ok_({ eventId: eventId, removedCount: removedCount });
   });
 }
 

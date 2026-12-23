@@ -181,6 +181,15 @@
   tbody tr:last-child td{border-bottom:0}
   .statline{display:flex; gap:10px; flex-wrap:wrap; font-size:13px; color:#334155; margin-bottom:8px}
   .statline b{font-weight:900}
+  .statusHead{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px}
+  .statusHead .statline{margin-bottom:0; flex:1; min-width:150px}
+  #statusTable td.actCell{text-align:center; width:1%}
+  .rbtn{
+    font:inherit; font-size:12px; font-weight:800; border-radius:8px; border:1px solid #fecaca;
+    background:#fff; color:var(--red); padding:4px 8px; min-height:30px; cursor:pointer; white-space:nowrap;
+  }
+  .rbtn:active{transform:scale(.97)}
+  .rbtn:disabled{opacity:.5; cursor:default}
   /* ── 모달 ── */
   .modal{position:fixed; inset:0; z-index:70; background:rgba(15,23,42,.5); display:flex; align-items:flex-end; justify-content:center; padding:0}
   .modal .sheet{
@@ -346,7 +355,10 @@
     <section class="card hidden" id="panelStatus">
       <h2>참석 현황표</h2>
       <div class="sub" id="statusSub">-</div>
-      <div class="statline" id="statusStat"></div>
+      <div class="statusHead">
+        <div class="statline" id="statusStat"></div>
+        <button class="btn small danger" id="resetAllBtn" type="button" title="이 모임의 참석·불참 응답을 모두 지워 전원 미응답으로 되돌립니다">🧹 전체 초기화</button>
+      </div>
       <div class="tabs" id="statusTabs">
         <button class="tab on" type="button" data-filter="all">전체</button>
         <button class="tab" type="button" data-filter="attend">참석</button>
@@ -360,8 +372,8 @@
       </div>
       <div class="tablewrap" style="margin-top:10px">
         <table id="statusTable">
-          <thead><tr><th>번호</th><th>이름</th><th>직위·담당</th><th>응답</th><th>메모</th><th>응답시각</th></tr></thead>
-          <tbody id="statusBody"><tr><td colspan="6" class="empty">-</td></tr></tbody>
+          <thead><tr><th>번호</th><th>이름</th><th>직위·담당</th><th>응답</th><th>메모</th><th>응답시각</th><th>초기화</th></tr></thead>
+          <tbody id="statusBody"><tr><td colspan="7" class="empty">-</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -1228,21 +1240,67 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     $('statusSub').textContent = ev ? (ev.title + (ev.dateText ? ' · ' + ev.dateText : '')) : '모임이 없습니다.';
     var c = d.counts || {};
     $('statusStat').innerHTML = '참석 <b>' + (c.attend || 0) + '</b> · 불참 <b>' + (c.absent || 0) + '</b> · 미응답 <b>' + (c.pending || 0) + '</b> / 전체 <b>' + (c.total || 0) + '</b>';
+    if ($('resetAllBtn')) $('resetAllBtn').disabled = !ev;
     var tabs = document.querySelectorAll('#statusTabs .tab');
     for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-filter') === state.admin.filter);
 
     var rows = filteredStatusRows();
     if (!rows.length) {
-      $('statusBody').innerHTML = '<tr><td colspan="6" class="empty">해당하는 직원이 없습니다.</td></tr>';
+      $('statusBody').innerHTML = '<tr><td colspan="7" class="empty">해당하는 직원이 없습니다.</td></tr>';
       return;
     }
     $('statusBody').innerHTML = rows.map(function (r) {
       var b = r.status === 'attend' ? '<span class="badge attend">참석</span>'
         : r.status === 'absent' ? '<span class="badge absent">불참</span>'
         : '<span class="badge pending">미응답</span>';
-      return '<tr><td>' + esc(r.staffId.replace(/^S0*/, '')) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.role) + '</td>' +
-        '<td>' + b + '</td><td class="memoCell">' + esc(r.memo || '') + '</td><td>' + esc(r.updatedAt ? shortTime(r.updatedAt) : '') + '</td></tr>';
+      var resetBtn = (r.status === 'attend' || r.status === 'absent')
+        ? '<button class="rbtn" type="button" data-reset="' + esc(r.staffId) + '" title="' + esc(r.name) + ' 님의 응답을 지워 미응답으로 되돌립니다">초기화</button>'
+        : '';
+      return '<tr data-row="' + esc(r.staffId) + '"><td>' + esc(r.staffId.replace(/^S0*/, '')) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.role) + '</td>' +
+        '<td>' + b + '</td><td class="memoCell">' + esc(r.memo || '') + '</td><td>' + esc(r.updatedAt ? shortTime(r.updatedAt) : '') + '</td>' +
+        '<td class="actCell">' + resetBtn + '</td></tr>';
     }).join('');
+  }
+
+  /* ── 응답 초기화 (미응답으로 되돌리기) ── */
+  function resetResponse(staffId, btnEl) {
+    var ev = adminEvent();
+    if (!ev) { toast('초기화할 모임이 없습니다.', 'err'); return; }
+    var name = '';
+    statusRows().forEach(function (r) { if (r.staffId === staffId) name = r.name; });
+    var label = name || '이 직원';
+    if (!window.confirm('‘' + label + '’ 님의 응답을 지우고 미응답으로 되돌릴까요?\n되돌릴 수 없습니다.')) return;
+    if (btnEl) btnEl.disabled = true;
+    apiPost({ action: 'adminResetResponse', pin: state.admin.pin, eventId: ev.eventId, staffId: staffId })
+      .then(function (d) {
+        if (!d || !d.ok) throw apiFail(d);
+        toast(label + ' 님의 응답을 미응답으로 초기화했습니다.' + (d.removed ? ' (' + d.removed + '건)' : ''), 'ok');
+        refreshAdmin(true);
+        load(false);
+      })
+      .catch(function (err) {
+        if (btnEl) btnEl.disabled = false;
+        toast(err && err.message ? err.message : '초기화하지 못했습니다.', 'err', 3600);
+      });
+  }
+
+  function resetAllResponses() {
+    var ev = adminEvent();
+    if (!ev) { toast('초기화할 모임이 없습니다.', 'err'); return; }
+    if (!window.confirm('‘' + ev.title + '’ 모임의 참석·불참 응답을 모두 지우고 전원 미응답으로 되돌릴까요?\n모임과 직원 명단은 그대로 남습니다. 되돌릴 수 없습니다.')) return;
+    var btn = $('resetAllBtn');
+    if (btn) btn.disabled = true;
+    apiPost({ action: 'adminResetAllResponses', pin: state.admin.pin, eventId: ev.eventId })
+      .then(function (d) {
+        if (!d || !d.ok) throw apiFail(d);
+        toast('응답 ' + (d.removedCount || 0) + '건을 지워 전원 미응답으로 초기화했습니다.', 'ok');
+        refreshAdmin(true);
+        load(false);
+      })
+      .catch(function (err) {
+        if (btn) btn.disabled = false;
+        toast(err && err.message ? err.message : '초기화하지 못했습니다.', 'err', 3600);
+      });
   }
 
   function downloadCsv() {
@@ -1501,6 +1559,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
     $('csvBtn').onclick = downloadCsv;
     $('printBtn').onclick = printStatus;
+    $('resetAllBtn').onclick = resetAllResponses;
+    $('statusBody').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-reset]');
+      if (!b) return;
+      resetResponse(b.getAttribute('data-reset'), b);
+    });
 
     // 직원 관리
     $('staffAddBtn').onclick = function () { openStaffModal(''); };
