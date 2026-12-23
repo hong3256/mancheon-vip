@@ -5,7 +5,7 @@
 
 - 앱(배포 후): `https://hong3256.github.io/mancheon-rsvp/`
 - DB 시트: `만천초_모임_참석여부_DB` — https://docs.google.com/spreadsheets/d/1UT6eOzKjvMvKxo3sRcPi6_t0zy0wdqTSoCeTgKrPWk4/edit
-- 관리자 비밀번호: `0629` (Code.gs의 스크립트 속성 `ADMIN_PIN`으로 바꿀 수 있음)
+- 관리자 비밀번호: `2557766` (Code.gs의 스크립트 속성 `ADMIN_PIN`으로 바꿀 수 있음)
 
 ## 파일
 
@@ -70,30 +70,39 @@ work/mancheon-rsvp/
 
 | 탭 | 열 |
 |---|---|
-| Staff | `staffId`(S001~) · `name` · `role`(직위·담당) · `active`(TRUE/FALSE) |
+| Staff | `staffId`(S001~) · `name` · `role`(직위·담당) · `active`(TRUE/FALSE) · `phoneLast4`(본인 확인용 휴대폰 뒷 4자리) |
 | Events | `eventId` · `title` · `dateText` · `location` · `note` · `status`(open/closed) · `showListToAll` · `createdAt` |
 | Responses | `eventId` · `staffId` · `name` · `status`(attend/absent) · `memo` · `updatedAt`(Asia/Seoul `yyyy-MM-dd HH:mm:ss`) |
 
 - 시트 시간대는 `Asia/Seoul` 입니다.
-- **전화번호는 이 시트에도 앱에도 저장하지 않습니다.** 이름과 직위만으로 본인을 찾습니다.
+- 전체 전화번호는 시트에도 앱에도 저장하지 않습니다. 본인 확인용으로 **휴대폰 뒷 4자리(`phoneLast4`)** 만 시트에 두고, 앱·관리자 응답에는 숫자를 내보내지 않습니다(등록 여부 `hasPhone4`만 전달).
+- 직원을 추가할 때는 휴대폰 뒷 4자리(숫자 4자리)가 꼭 필요합니다. 수정할 때는 비워 두면 지금 값을 그대로 둡니다.
 
 ## API (Code.gs)
 
 | 요청 | 설명 |
 |---|---|
-| `GET ?action=ping` | 버전 확인 (`1.0.0`) |
+| `GET ?action=ping` | 버전 확인 (`1.2.0`) |
 | `GET ?action=get&eventId=` | 모임 목록·현재 모임·집계·명단·응답(명단 공개 모임만) |
-| `POST {action:'submit', eventId, staffId, status, memo}` | 참석/불참 저장(같은 사람은 덮어쓰기) |
+| `POST {action:'submit', eventId, staffId, status, memo, phoneLast4}` | 참석/불참 저장(같은 사람은 덮어쓰기, `phoneLast4` 본인 확인) |
 | `POST {action:'adminCheck', pin}` | PIN 확인 |
 | `POST {action:'adminGet', pin, eventId}` | 관리자용 전체 현황(참석/불참/미응답 목록 포함) |
 | `POST {action:'adminSaveEvent', pin, eventId?, title, dateText, location, note, status, showListToAll}` | 모임 만들기/수정 |
 | `POST {action:'adminDeleteEvent', pin, eventId}` | 모임+응답 삭제 |
-| `POST {action:'adminSaveStaff', pin, staffId?, name, role, active}` | 직원 추가/수정/비활성 |
+| `POST {action:'adminSaveStaff', pin, staffId?, name, role, active, phoneLast4}` | 직원 추가/수정/비활성 (새 직원은 `phoneLast4` 숫자 4자리 필수, 수정 시 비우면 기존 값 유지) |
 | `POST {action:'adminDeleteStaff', pin, staffId}` | 직원 삭제(응답 없을 때만) |
 
 응답은 항상 `{ok:true|false, version, serverTime, ...}` 이고, 실패하면 `error`(예: `EVENT_CLOSED`, `PIN_MISMATCH`)와 `message`가 옵니다.
 
-## 검증 결과 (2026-12-17)
+## 검증 결과 (2026-12-23, v1.2.0)
+
+- `verify_ui_v12.py` — **78항목 전부 통과**. 모바일(390×844)·데스크톱(1280×900) 콘솔 오류 0건.
+  직원 추가 시 휴대폰 뒷 4자리 필수(빈칸·2자리·문자 입력 차단), 등록한 뒷 4자리로 새 직원이 바로 참석 저장,
+  수정 시 빈칸이면 기존 값 유지·새 값(앞자리 0 포함) 저장, 비활성 전환에도 유지, 뒷4자리 미등록 배지,
+  참석/불참 저장·현황표·CSV·인쇄·모임 생성 회귀 확인.
+- `verify_backend.py` — **105항목 전부 통과**. Code.gs v1.2.0을 Apps Script 전역 흉내 환경에서 실행해 확인.
+
+## 검증 결과 (2026-12-17, v1.0.0)
 
 - `verify_ui.py` — **53항목 전부 통과**. 모바일(390×844)·데스크톱(1280×900) 콘솔 오류 0건.
   이름/초성 검색 → 참석 → 카운트 즉시 반영 → 불참 변경 → 메모 유지, 관리자 PIN(오답 거절/정답 진입),

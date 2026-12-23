@@ -3,7 +3,8 @@
  * ------------------------------------------------------------------
  * 시트(만천초_모임_참석여부_DB)의 Staff / Events / Responses 탭을 읽고 씁니다.
  * 교직원 이름은 이 비공개 시트에만 있고 GitHub(공개 저장소)에는 없습니다.
- * 이 스크립트는 이름·직위만 다루며 전화번호는 아예 저장하지 않습니다.
+ * 이 스크립트는 이름·직위와 본인 확인용 휴대폰 뒷 4자리(phoneLast4)만 다루며
+ * 전체 전화번호는 저장하지 않습니다.
  *
  * 배포 방법
  *  1) 시트에서 확장 프로그램 → Apps Script 를 열고 이 파일 내용을 붙여 넣습니다.
@@ -22,11 +23,13 @@
  *  POST {action:'adminGet', pin, eventId}
  *  POST {action:'adminSaveEvent', pin, eventId?, title, dateText, location, note, status, showListToAll}
  *  POST {action:'adminDeleteEvent', pin, eventId}
- *  POST {action:'adminSaveStaff', pin, staffId?, name, role, active}
+ *  POST {action:'adminSaveStaff', pin, staffId?, name, role, active, phoneLast4}
+ *       - 새 직원(staffId 없음)은 phoneLast4(숫자 4자리)가 꼭 필요합니다.
+ *       - 수정할 때 phoneLast4를 비워 보내면 지금 값을 그대로 둡니다.
  *  POST {action:'adminDeleteStaff', pin, staffId}
  */
 
-var VERSION = '1.1.0';
+var VERSION = '1.2.0';
 
 /* 스프레드시트 ID (만천초_모임_참석여부_DB). 비워 두면 이 스크립트가 붙어 있는 시트를 씁니다. */
 var SPREADSHEET_ID = '1UT6eOzKjvMvKxo3sRcPi6_t0zy0wdqTSoCeTgKrPWk4';
@@ -433,7 +436,8 @@ function submit_(body) {
   }
   if (!person) return fail_('STAFF_NOT_FOUND', '명단에서 찾을 수 없는 번호입니다. 새로고침 후 다시 시도해 주세요.');
   if (!person.active) return fail_('STAFF_INACTIVE', '현재 명단에서 비활성으로 표시된 직원입니다. 관리자에게 문의해 주세요.');
-  if (person.phoneLast4) {
+  /* 시트에 4자리 값이 있을 때만 본인 확인을 합니다. (비어 있거나 자릿수가 어긋난 값은 건너뜁니다.) */
+  if (/^\d{4}$/.test(person.phoneLast4)) {
     var phoneLast4 = String(body.phoneLast4 || '').replace(/\D/g, '').slice(-4);
     if (phoneLast4.length !== 4) {
       return fail_('PHONE_REQUIRED', '본인 확인을 위해 휴대폰 뒷 4자리를 입력해 주세요.');
@@ -524,8 +528,9 @@ function adminGet_(body) {
     events: events,
     event: null,
     counts: { attend: 0, absent: 0, pending: 0, total: 0 },
+    /* 휴대폰 뒷 4자리 숫자 자체는 내보내지 않고, 등록 여부(hasPhone4)만 알려 줍니다. */
     staff: staffSort_(staff).map(function (s) {
-      return { staffId: s.staffId, name: s.name, role: s.role, active: s.active };
+      return { staffId: s.staffId, name: s.name, role: s.role, active: s.active, hasPhone4: /^\d{4}$/.test(s.phoneLast4) };
     }),
     responses: [],
     lists: { attend: [], absent: [], pending: [] }
@@ -656,25 +661,46 @@ function adminSaveStaff_(body) {
   var active = body.active === undefined || body.active === null || body.active === '' ? true : truthy_(body.active);
   var staffId = String(body.staffId || '').trim();
 
+  /* 휴대폰 뒷 4자리: 새 직원은 꼭 넣어야 하고, 수정할 때는 비워 보내면 지금 값을 그대로 둡니다. */
+  var phoneRaw = body.phoneLast4;
+  var phoneText = String(phoneRaw === undefined || phoneRaw === null ? '' : phoneRaw).trim();
+  var phoneGiven = phoneText !== '';
+  var phoneDigits = phoneText.replace(/\D/g, '');
+  if (phoneGiven && !/^\d{4}$/.test(phoneDigits)) {
+    return fail_('PHONE_INVALID', '휴대폰 뒷 4자리는 숫자 4자리로 넣어 주세요.');
+  }
+  if (!staffId && !phoneGiven) {
+    return fail_('PHONE_REQUIRED', '새 직원을 등록할 때 휴대폰 뒷 4자리(숫자 4자리)를 넣어 주세요.');
+  }
+
   return withLock_(function () {
     var staff = staffAll_();
     var saved;
     if (staffId) {
       var person = findStaff_(staff, staffId);
       if (!person) return fail_('STAFF_NOT_FOUND', '수정할 직원을 찾지 못했습니다.');
-      saved = { staffId: person.staffId, name: name, role: role, active: active };
+      var nextPhone = phoneGiven ? phoneDigits : person.phoneLast4;
+      saved = { staffId: person.staffId, name: name, role: role, active: active, phoneLast4: nextPhone };
       updateRowByHeader_(TAB_STAFF, person._row, {
         staffId: saved.staffId,
         name: saved.name,
         role: saved.role,
-        active: saved.active
+        active: saved.active,
+        phoneLast4: nextPhone
       });
     } else {
       var id = nextStaffId_(staff);
-      saved = { staffId: id, name: name, role: role, active: active };
-      appendByHeader_(TAB_STAFF, { staffId: id, name: name, role: role, active: active });
+      saved = { staffId: id, name: name, role: role, active: active, phoneLast4: phoneDigits };
+      appendByHeader_(TAB_STAFF, { staffId: id, name: name, role: role, active: active, phoneLast4: phoneDigits });
     }
-    return ok_({ staff: saved, created: !staffId, staffCount: staffAll_().filter(function (s) { return s.active; }).length });
+    var pub = {
+      staffId: saved.staffId,
+      name: saved.name,
+      role: saved.role,
+      active: saved.active,
+      hasPhone4: /^\d{4}$/.test(String(saved.phoneLast4 || ''))
+    };
+    return ok_({ staff: pub, created: !staffId, staffCount: staffAll_().filter(function (s) { return s.active; }).length });
   });
 }
 
